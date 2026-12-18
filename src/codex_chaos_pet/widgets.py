@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import QWidget
 from .platform_api import PlatformAdapter
 
 class ScreenHole(QWidget):
-    """Прозрачная плашка на месте украденного элемента. Пропускает клики, пока элемент не упал вниз."""
+    """Накрывает украденный элемент цветом фона, блокирует клики и прячется за краями страницы."""
 
     def __init__(
         self,
@@ -26,39 +26,18 @@ class ScreenHole(QWidget):
         self.ui_ctrl = ui_ctrl
         self.dpr = dpr or 1.0
         self.on_blocked_click = on_blocked_click
-        self.block_clicks = False  # Сначала пропускает клики сквозь себя
 
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self._apply_window_flags(passthrough=True)
-        self.setGeometry(rect)
-        self.show()
-
-    def _apply_window_flags(self, passthrough: bool):
-        """Переключает режим пропуска кликов сквозь плашку."""
-        flags = (
+        self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
         )
-        if passthrough:
-            flags |= Qt.WindowType.WindowTransparentForInput
-            self.unsetCursor()
-        else:
-            self.setCursor(Qt.CursorShape.ForbiddenCursor)
-
-        was_visible = self.isVisible()
-        self.setWindowFlags(flags)
-        if was_visible:
-            self.show()
-
-    def set_blocking(self, block: bool):
-        """Включает или выключает блокировку кликов по месту элемента."""
-        if self.block_clicks != block:
-            self.block_clicks = block
-            self._apply_window_flags(passthrough=not block)
+        self.setGeometry(rect)
+        self.setCursor(Qt.CursorShape.ForbiddenCursor)
+        self.show()
 
     def sync_with_owner(self, check_scroll: bool = True):
-        """Плавно сдвигает плашку вслед за скроллом и без моргания прячет при выходе за край страницы."""
+        """Плавно сдвигает плашку вслед за скроллом и прячет при выходе за край страницы."""
         if not self.owner_hwnd:
             return
 
@@ -100,12 +79,10 @@ class ScreenHole(QWidget):
             except Exception:
                 is_offscreen = True
 
-        # Учитываем высоту шапки браузера (+85 px) и нижний край окна, чтобы плашка не залезала на интерфейс
         win_top_log = int(win_rect[1] / self.dpr) + 85
         win_bot_log = int(win_rect[3] / self.dpr) - 15
         elem_bottom = new_y + self.height()
 
-        # Прячем плашку целиком, как только её верх или низ начинает выходить за область страницы
         out_of_bounds = is_offscreen or (new_y < win_top_log) or (elem_bottom > win_bot_log)
 
         if out_of_bounds:
@@ -119,19 +96,15 @@ class ScreenHole(QWidget):
         if not self.isVisible():
             self.show()
 
-
     def paintEvent(self, event):
-        # Рисуем полностью прозрачный слой (или едва заметный контур при наведении)
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(0, 0, 0, 1 if self.block_clicks else 0))
+        painter.fillRect(self.rect(), self.bg_color)
 
     def mousePressEvent(self, event):
-        if self.block_clicks:
-            event.accept()
-            if self.on_blocked_click:
-                self.on_blocked_click()
-        else:
-            event.ignore()
+        event.accept()
+        if self.on_blocked_click:
+            self.on_blocked_click()
+
 
 class DroppedElement(QWidget):
     """Брошенный элемент на полу экрана. Включает блокировку кликов на плашке, когда касается пола."""
@@ -178,14 +151,11 @@ class DroppedElement(QWidget):
                 self.y_pos = float(self.target_floor)
                 self.vy = 0.0
                 self.fall_timer.stop()
-                # Как только элемент упал вниз — включаем блокировку кликов на его исходном месте
-                if self.hole:
-                    self.hole.set_blocking(True)
+
             self.move(int(self.x_pos), int(self.y_pos))
         else:
             self.fall_timer.stop()
-            if self.hole:
-                self.hole.set_blocking(True)
+
 
     def paintEvent(self, event):
         painter = QPainter(self)
