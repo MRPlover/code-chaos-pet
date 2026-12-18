@@ -10,14 +10,18 @@ from PyQt6.QtWidgets import QApplication, QWidget, QSystemTrayIcon, QMenu
 from .config import PetConfig
 from .sprites import resolve_spritesheet, load_frames
 from .platform_api import PlatformAdapter
-from .widgets import ScreenHole, DroppedElement
+from .widgets import ScreenHole, DroppedElement, SmokePuff
+
 
 
 class CodexChaosPet(QWidget):
-    def __init__(self, config: PetConfig | None = None):
+    def __init__(self, config: PetConfig | None = None, is_clone: bool = False):
         super().__init__()
         self.cfg = config or PetConfig()
+        self.is_clone = is_clone
+        self.clones: list["CodexChaosPet"] = []
         self.platform = PlatformAdapter()
+        self._puffs: list[SmokePuff] = []
 
         sheet_path = resolve_spritesheet(self.cfg)
         self.frames = load_frames(self.cfg, sheet_path)
@@ -84,7 +88,9 @@ class CodexChaosPet(QWidget):
         self.ai_timer.timeout.connect(self.decide_action)
         self.ai_timer.start(self.cfg.ai_interval_ms)
 
-        self.init_tray()
+        if not self.is_clone:
+            self.init_tray()
+
 
     def init_tray(self):
         if not QSystemTrayIcon.isSystemTrayAvailable():
@@ -129,6 +135,15 @@ class CodexChaosPet(QWidget):
         self.tray_menu.addAction(center_act)
 
         self.tray_menu.addSeparator()
+
+        clone_act = QAction("Теневое клонирование (x2)", self)
+        clone_act.triggered.connect(self.shadow_clone)
+        self.tray_menu.addAction(clone_act)
+
+        dispel_act = QAction("Развеять клонов", self)
+        dispel_act.triggered.connect(self.dispel_clones)
+        self.tray_menu.addAction(dispel_act)
+
 
         quit_act = QAction("Выход", self)
         quit_act.triggered.connect(QApplication.quit)
@@ -461,15 +476,22 @@ class CodexChaosPet(QWidget):
         if self.x_pos < left_x:
             self.x_pos = float(left_x)
             if abs(self.vx) > 18.0:
+                if self.is_clone:
+                    self.poof_disappear()
+                    return
                 self.restore_windows()
                 self.say("Ай! Всё, возвращаю!", 2000)
             self.vx = -self.vx * self.cfg.bounce
         elif self.x_pos > right_x:
             self.x_pos = float(right_x)
             if abs(self.vx) > 18.0:
+                if self.is_clone:
+                    self.poof_disappear()
+                    return
                 self.restore_windows()
                 self.say("Ай! Всё, возвращаю!", 2000)
             self.vx = -self.vx * self.cfg.bounce
+
 
         if self.y_pos < top_y:
             self.y_pos = float(top_y)
@@ -550,6 +572,11 @@ class CodexChaosPet(QWidget):
         elif event.button() == Qt.MouseButton.RightButton:
             self.force_steal()
 
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and not self.is_clone:
+            self.shadow_clone()
+
+
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.dragging = False
@@ -560,6 +587,60 @@ class CodexChaosPet(QWidget):
                 self.say(self.cfg.phrase_pout, 3500)
             else:
                 self.say(self.cfg.phrase_throw, 1500)
+
+    def shadow_clone(self):
+        """Теневое клонирование x2: каждый активный питомец создает копию с импульсом в сторону."""
+        if self.is_clone:
+            return
+
+        # Собираем оригинал и всех живых клонов, чтобы количество реально умножилось на 2
+        active_pets = [self] + [c for c in self.clones if c.isVisible()]
+        if len(active_pets) >= 16:
+            self.say("Чакра на нуле! Максимум 16!", 2000)
+            return
+
+        self.say("Теневое клонирование!", 1800)
+
+        for pet in active_pets:
+            clone = CodexChaosPet(self.cfg, is_clone=True)
+            clone.x_pos = pet.x_pos
+            clone.y_pos = pet.y_pos
+            # Разлетаются в противоположные стороны с подскоком
+            direction = random.choice([-1, 1])
+            pet.vx = -direction * 11.0
+            pet.vy = -11.0
+            clone.vx = direction * 11.0
+            clone.vy = -11.0
+
+            clone.move(int(clone.x_pos), int(clone.y_pos))
+            clone.show()
+            clone.say("Пуф!", 1200)
+            self._puffs.append(SmokePuff(QPoint(int(clone.x_pos + clone.win_w // 2), int(clone.y_pos + clone.win_h // 2))))
+            self.clones.append(clone)
+
+    def dispel_clones(self):
+        """Развеивает всех теневых клонов и возвращает украденное ими."""
+        for clone in self.clones:
+            clone.restore_all()
+            clone.close()
+        self.clones.clear()
+        self.say("Техника развеяна!", 1500)
+
+    def poof_disappear(self):
+        """Рассеивает клона в облачке дыма и возвращает украденное им."""
+        center = QPoint(int(self.x_pos + self.win_w // 2), int(self.y_pos + self.win_h // 2))
+        # Сохраняем ссылку на облачко в родительском окне или глобально, чтобы не удалилось при close()
+        puff = SmokePuff(center)
+        if not hasattr(QApplication.instance(), "_active_puffs"):
+            QApplication.instance()._active_puffs = []
+        QApplication.instance()._active_puffs.append(puff)
+
+        self.phys_timer.stop()
+        self.anim_timer.stop()
+        self.ai_timer.stop()
+        self.restore_all()
+        self.close()
+
 
 def run_pet(config: PetConfig | None = None):
     """Запускает главного питомца в цикле событий Qt."""

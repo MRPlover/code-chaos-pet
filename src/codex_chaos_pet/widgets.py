@@ -171,3 +171,65 @@ class DroppedElement(QWidget):
             if self.on_restore_callback:
                 self.on_restore_callback(self)
             self.close()
+
+
+class SmokePuff(QWidget):
+    """Анимированное облачко дыма при появлении или исчезновении теневого клона."""
+
+    def __init__(self, center: QPoint):
+        super().__init__()
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowTransparentForInput
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        size = 140
+        self.resize(size, size)
+        self.move(center.x() - size // 2, center.y() - size // 2)
+
+        self.progress = 0.0
+        self.show()
+
+        self.anim_timer = QTimer(self)
+        self.anim_timer.timeout.connect(self.step)
+        self.anim_timer.start(16)
+
+    def step(self):
+        self.progress += 0.06
+        if self.progress >= 1.0:
+            self.anim_timer.stop()
+            self.close()
+        else:
+            self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+
+        alpha = int(230 * (1.0 - self.progress))
+        painter.setBrush(QColor(245, 245, 250, alpha))
+
+        cx, cy = self.width() / 2, self.height() / 2
+        spread = self.progress * 32.0
+        radius = 22.0 + self.progress * 18.0
+
+        # Рисуем 5 разлетающихся клубов дыма
+        offsets = [
+            (0, 0),
+            (-spread, -spread * 0.6),
+            (spread, -spread * 0.6),
+            (-spread * 0.7, spread * 0.7),
+            (spread * 0.7, spread * 0.7),
+        ]
+        for dx, dy in offsets:
+            painter.drawEllipse(
+                int(cx + dx - radius),
+                int(cy + dy - radius),
+                int(radius * 2),
+                int(radius * 2),
+            )
+
+
