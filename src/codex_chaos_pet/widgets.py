@@ -141,6 +141,7 @@ class DroppedElement(QWidget):
 
         self.fall_timer = QTimer(self)
         self.fall_timer.timeout.connect(self.fall_step)
+        self.fall_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self.fall_timer.start(16)
 
     def fall_step(self):
@@ -194,6 +195,7 @@ class SmokePuff(QWidget):
 
         self.anim_timer = QTimer(self)
         self.anim_timer.timeout.connect(self.step)
+        self.anim_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self.anim_timer.start(16)
 
     def step(self):

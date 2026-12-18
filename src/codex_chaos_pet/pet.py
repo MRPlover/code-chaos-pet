@@ -77,12 +77,15 @@ class CodexChaosPet(QWidget):
         self.move(int(self.x_pos), int(self.y_pos))
 
         self.phys_timer = QTimer(self)
+        self.phys_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self.phys_timer.timeout.connect(self.update_physics)
         self.phys_timer.start(16)
 
         self.anim_timer = QTimer(self)
+        self.anim_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self.anim_timer.timeout.connect(self.next_frame)
         self.anim_timer.start(125)
+
 
         self.ai_timer = QTimer(self)
         self.ai_timer.timeout.connect(self.decide_action)
@@ -160,7 +163,8 @@ class CodexChaosPet(QWidget):
     def say(self, text: str, duration_ms: int = 2000):
         self.speech_text = text
         self.update()
-        QTimer.singleShot(duration_ms, lambda: self.clear_speech(text))
+        QTimer.singleShot(duration_ms, Qt.TimerType.CoarseTimer, lambda: self.clear_speech(text))
+
 
     def clear_speech(self, expected: str):
         if self.speech_text == expected:
@@ -214,6 +218,13 @@ class CodexChaosPet(QWidget):
         ):
             return
 
+        # Редкий шанс самостоятельного теневого клонирования (только если на экране < 4 питомцев)
+        if not self.is_clone and random.random() < self.cfg.clone_chance:
+            alive_clones = [c for c in self.clones if c.isVisible()]
+            if 1 + len(alive_clones) < 4:
+                self.shadow_clone()
+                return
+
         if random.random() < self.cfg.steal_chance:
             victim = self.find_victim()
             if victim:
@@ -225,6 +236,7 @@ class CodexChaosPet(QWidget):
         self.vx = random.choice([-7.0, -5.0, 5.0, 7.0])
         if random.random() < 0.4:
             self.vy = -12.0
+
 
     def trigger_steal(self):
         if self.stolen_pixmap is not None:
@@ -593,11 +605,15 @@ class CodexChaosPet(QWidget):
         if self.is_clone:
             return
 
-        # Собираем оригинал и всех живых клонов, чтобы количество реально умножилось на 2
-        active_pets = [self] + [c for c in self.clones if c.isVisible()]
-        if len(active_pets) >= 16:
-            self.say("Чакра на нуле! Максимум 16!", 2000)
+        # Очищаем список от уже лопнувших клонов перед клонированием
+        self.clones = [c for c in self.clones if c.isVisible()]
+        active_pets = [self] + self.clones
+
+        if len(active_pets) >= self.cfg.max_pets:
+            self.say(f"Чакра на нуле! Максимум {self.cfg.max_pets}!", 2000)
             return
+
+
 
         self.say("Теневое клонирование!", 1800)
 
