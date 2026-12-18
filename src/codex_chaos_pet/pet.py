@@ -495,8 +495,10 @@ class CodexChaosPet(QWidget):
 
         self._sync_tick = (self._sync_tick + 1) % 5
         check_scroll = self._sync_tick == 0
+        # Синхронизируем все плашки с окнами и скроллом на каждом кадре без моргания
         for hole in self.holes:
-            hole.sync_with_owner(check_scroll=check_scroll)
+            hole.sync_with_owner(check_scroll=True)
+
 
         if self.y_pos < floor_y - 10 and self.stolen_hwnd is None:
             self.state = "jump"
