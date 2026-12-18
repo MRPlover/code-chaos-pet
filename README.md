@@ -17,14 +17,15 @@ Designed as a lightweight, customizable overlay companion that runs on top of yo
 - **2D Desktop Physics & Emotional Reactions:**
   - **Throwable with Momentum:** Grab the pet with the left mouse button and fling it across the screen with realistic gravity, wall/floor bounce, and velocity damping.
   - **Cursor Evasion:** Automatically detects approaching mouse cursors within `flee_radius` and jumps/runs away.
-  - **Mood System:** Complains in speech bubbles when grabbed (`"Эй! Отпусти!"`), mocks you if you click a stolen button, and pouts (`pout_duration_sec`) when gently relocated.
-- **Active Window & UI Element Stealing (Windows):**
-  - **UI Control Extraction (`UI Automation`):** Locates real buttons, links, tabs, images, and desktop icons inside the foreground window, masks their original spot with background-matched click-blocking overlays (`ScreenHole`), and drops the stolen pieces onto the taskbar floor (`DroppedElement`) until you click them back.
-  - **Foreground Window Dragging (`Win32`):** Temporarily un-maximizes and drags active windows within screen boundaries, smoothly restoring them when caught or thrown against a screen edge.
-  - **Scroll & Focus Aware:** Overlays follow page scrolling and automatically hide when switching to another window.
+  - **Mood System:** Complains in speech bubbles when grabbed (`"Эй! Отпусти!"`), mocks you if you click a stolen element, and pouts (`pout_duration_sec`) when gently relocated.
+- **Cross-Platform Window & UI Element Stealing:**
+  - **Windows (`Win32` + `UI Automation`):** Extracts real buttons, links, tabs, images, and desktop icons, masks them with scroll- and focus-aware click-blocking overlays (`ScreenHole`), drags active/maximized windows within screen boundaries, and drops stolen items onto the taskbar (`DroppedElement`) until clicked back.
+  - **macOS (`Accessibility API`):** Automatically prompts for Accessibility permissions (`AXIsProcessTrustedWithOptions`), locates native UI controls via `AXUIElementCopyElementAtPosition`, extracts and drops elements, and drags active application windows via `kAXPositionAttribute`.
+  - **Linux (`X11` & `Wayland`):** Moves active windows on X11 via `python-xlib` (`_NET_ACTIVE_WINDOW`) and extracts screen interface fragments across both X11 and Wayland sessions.
 - **System Tray Integration:** Quick actions to trigger a steal, restore all stolen items/windows, center the pet, or exit cleanly.
 
 ---
+
 
 ## Installation
 
@@ -41,6 +42,11 @@ pip install -e .
 ```
 
 *(Platform-specific dependencies `pywin32` and `uiautomation` are installed automatically on Windows; macOS and Linux run in cross-platform fallback mode).*
+
+### Platform Notes
+- **Windows:** Installs `pywin32` and `uiautomation` automatically.
+- **macOS:** Installs `pyobjc-framework-ApplicationServices` and `pyobjc-framework-Cocoa`. On first launch, macOS will prompt you to grant **Accessibility** permission in *System Settings -> Privacy & Security -> Accessibility* so the pet can inspect UI controls and move windows.
+- **Linux:** Installs `python-xlib` for window dragging on X11 sessions (Wayland session
 
 ---
 
